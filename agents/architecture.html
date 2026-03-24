@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DistAgent — Agent Architecture</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #0d1117;
+    color: #c9d1d9;
+    min-height: 100vh;
+  }
+  h1 {
+    text-align: center;
+    padding: 20px;
+    font-size: 1.4rem;
+    color: #f0f6fc;
+  }
+  h1 span { color: #58a6ff; }
+
+  .container { display: flex; height: calc(100vh - 68px); }
+  .canvas { flex: 1; position: relative; }
+  svg { width: 100%; height: 100%; }
+
+  /* Panel */
+  .panel {
+    width: 360px;
+    background: #161b22;
+    border-left: 1px solid #30363d;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  .panel h2 { font-size: 1.05rem; color: #f0f6fc; margin-bottom: 2px; }
+  .panel .subtitle { font-size: 0.78rem; color: #8b949e; margin-bottom: 14px; }
+  .panel h3 { font-size: 0.82rem; color: #58a6ff; margin: 14px 0 5px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .panel p, .panel li { font-size: 0.82rem; line-height: 1.5; }
+  .panel ul { padding-left: 15px; }
+  .panel li { margin-bottom: 3px; }
+  .panel .placeholder { color: #484f58; font-style: italic; margin-top: 40px; text-align: center; }
+  .panel .tag {
+    display: inline-block; padding: 2px 7px; border-radius: 10px;
+    font-size: 0.72rem; font-weight: 600; margin: 0 3px 3px 0;
+  }
+  .tag-model { background: #1a3026; color: #56d364; }
+  .tag-user { background: #2a1f3d; color: #d2a8ff; }
+  .panel .comm-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 0.78rem; }
+  .comm-table th { text-align: left; color: #8b949e; font-weight: 500; padding: 3px 5px; border-bottom: 1px solid #30363d; }
+  .comm-table td { padding: 3px 5px; border-bottom: 1px solid #21262d; }
+  .comm-table .dir { color: #8b949e; font-size: 0.72rem; }
+
+  .data-access-panel { margin-top: 8px; }
+  .data-row { display: flex; align-items: center; margin-bottom: 4px; font-size: 0.78rem; }
+  .data-dot { width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; flex-shrink: 0; }
+  .data-perm { color: #8b949e; margin-left: auto; font-size: 0.72rem; font-weight: 600; }
+
+  /* Nodes */
+  .agent-group { cursor: pointer; }
+  .agent-group:hover .node-bg { filter: brightness(1.15); }
+  .agent-group.selected .node-bg { stroke-width: 3; }
+  .node-bg { transition: filter 0.15s; }
+  .node-label {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-weight: 600; fill: #f0f6fc; text-anchor: middle; pointer-events: none;
+  }
+  .node-role {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    fill: #8b949e; text-anchor: middle; pointer-events: none;
+  }
+  .node-icon { text-anchor: middle; pointer-events: none; }
+
+  /* Edges */
+  .edge { fill: none; stroke-width: 1.6; opacity: 0.45; transition: opacity 0.2s, stroke-width 0.2s; }
+  .edge.highlighted { opacity: 1; stroke-width: 2.8; }
+  .edge.dimmed { opacity: 0.08; }
+  .edge-label {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 9px; fill: #8b949e; text-anchor: middle; pointer-events: none;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .edge-label.visible { opacity: 1; }
+
+  /* Layer labels */
+  .layer-label {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 10px; fill: #30363d; text-anchor: start; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .layer-line { stroke: #21262d; stroke-width: 1; stroke-dasharray: 4 3; }
+
+  /* Legend */
+  .legend {
+    position: absolute; top: 14px; right: 14px;
+    background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+    padding: 10px 14px; font-size: 0.72rem;
+  }
+  .legend-title { font-weight: 600; color: #8b949e; margin-bottom: 6px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; }
+  .legend-section { margin-bottom: 8px; }
+  .legend-section:last-child { margin-bottom: 0; }
+  .legend-item { display: flex; align-items: center; margin-bottom: 3px; }
+  .legend-swatch { width: 20px; height: 3px; border-radius: 1px; margin-right: 7px; flex-shrink: 0; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; flex-shrink: 0; }
+
+  .hint {
+    position: absolute; top: 14px; left: 14px;
+    background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+    padding: 8px 12px; font-size: 0.72rem; color: #484f58; max-width: 220px; line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<h1><span>DistAgent</span> — Agent Architecture</h1>
+<div class="container">
+  <div class="canvas">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 680"></svg>
+    <div class="hint">Click an agent for details.<br>Hover to highlight connections.</div>
+    <div class="legend">
+      <div class="legend-section">
+        <div class="legend-title">Connections</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#58a6ff"></div>Bidirectional</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#56d364"></div>Reports / sends</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#e3b341"></div>Dispatches task</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#f47067"></div>Conflict resolution</div>
+      </div>
+      <div class="legend-section">
+        <div class="legend-title">Data access (on nodes)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#d2a8ff"></div>Functional Spec</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#58a6ff"></div>Technical Docs</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#3fb950"></div>Code + Tests</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#e3b341"></div>DAG</div>
+        <div class="legend-item" style="color:#484f58; margin-top:2px; font-size:0.65rem">Filled = read+write &nbsp; Half = read-only</div>
+      </div>
+    </div>
+  </div>
+  <div class="panel" id="panel">
+    <p class="placeholder">Click an agent to see its description, responsibilities, and communication patterns.</p>
+  </div>
+</div>
+
+<script>
+// Data layer colors
+const DATA = {
+  spec:  { color: '#d2a8ff', label: 'Functional Spec' },
+  docs:  { color: '#58a6ff', label: 'Technical Docs' },
+  code:  { color: '#3fb950', label: 'Code + Tests' },
+  dag:   { color: '#e3b341', label: 'DAG' },
+};
+
+// 'rw' = read+write, 'r' = read-only
+const agents = {
+  user: {
+    id: 'user', label: 'Product Owner', role: 'Human', icon: '\u{1F464}',
+    layer: 0, col: 1,
+    borderColor: '#8957e5', fillColor: '#8957e520',
+    isUser: true,
+    data: {},
+    description: 'The human user. Provides functional requirements, answers clarification questions, sets priorities. May offer technical suggestions.',
+    model: 'Human',
+    userFacing: false,
+    responsibilities: [
+      'Define product requirements and priorities',
+      'Answer Analyst clarification questions',
+      'Provide non-functional requirements',
+      'Optionally provide technical input to Specialists'
+    ],
+    comm: []
+  },
+  coordinator: {
+    id: 'coordinator', label: 'Coordinator', role: 'Orchestrator', icon: '\u{1F3AF}',
+    layer: 1, col: 1,
+    borderColor: '#58a6ff', fillColor: '#1f6feb20',
+    data: { spec: 'r', docs: 'r', dag: 'rw' },
+    description: 'Always-available orchestrator. Manages the task DAG, triages requests, spins up agents, monitors CI. Never blocks on agent completion.',
+    model: 'Medium',
+    userFacing: true,
+    responsibilities: [
+      'Triage requests (skip Analyst if trivial)',
+      'Manage the project-level task DAG',
+      'Spin up / shut down agents, select model sizes',
+      'Detect scope conflicts between tasks',
+      'Monitor CI, triage failures',
+      'Accept out-of-scope discoveries from Specialists',
+      'Create conversations (does not mediate them)'
+    ],
+    comm: [
+      { with: 'User', dir: '\u2194', content: 'Requests, status, priorities' },
+      { with: 'Analyst', dir: '\u2192', content: 'Task assignment' },
+      { with: 'Analyst', dir: '\u2190', content: 'Spec diffs, conflict reports' },
+      { with: 'Specialist', dir: '\u2192', content: 'Feature assignment with spec' },
+      { with: 'Specialist', dir: '\u2190', content: 'Status, out-of-scope findings' },
+      { with: 'Auditor', dir: '\u2190', content: 'Task proposals (findings)' },
+    ]
+  },
+  analyst: {
+    id: 'analyst', label: 'Analyst', role: 'Functional Spec', icon: '\u{1F4CB}',
+    layer: 1, col: 0,
+    borderColor: '#d2a8ff', fillColor: '#8957e520',
+    data: { spec: 'rw' },
+    description: 'Functional brain. Produces precise specifications with acceptance criteria and edge cases. Talks directly to the user to clarify ambiguities. Returns a diff to the functional spec.',
+    model: 'Medium',
+    userFacing: true,
+    responsibilities: [
+      'Load existing spec for the feature domain',
+      'Identify ambiguities and edge cases',
+      'Batch clarification questions to the user',
+      'Produce spec diff: behavior, acceptance criteria, edge cases',
+      'Check for conflicts with recently merged analyst diffs',
+      'Flag missing knowledge to Coordinator'
+    ],
+    comm: [
+      { with: 'User', dir: '\u2194', content: 'Clarification questions (batched)' },
+      { with: 'Coordinator', dir: '\u2190', content: 'Task assignment' },
+      { with: 'Coordinator', dir: '\u2192', content: 'Spec diff, conflict reports' },
+      { with: 'Other Analyst', dir: '\u2194', content: 'Conflict resolution (at merge time)' },
+    ]
+  },
+  specialist: {
+    id: 'specialist', label: 'Specialist', role: 'Technical Lead', icon: '\u{1F9E0}',
+    layer: 2, col: 1,
+    borderColor: '#f47067', fillColor: '#da363320',
+    data: { spec: 'r', docs: 'rw', code: 'r' },
+    description: 'Technical brain. Takes a functional spec and produces a sub-DAG of tasks. Owns the sub-DAG through completion. Reviews all PRs. Maintains technical docs.',
+    model: 'Medium\u2013Large',
+    userFacing: true,
+    responsibilities: [
+      'Explore codebase, assess feasibility',
+      'Decompose into sub-DAG (impl + test tasks)',
+      'Sequence: tests before implementation by default',
+      'Dispatch tasks to Developers and Test Writers',
+      'Review all PRs from its agents',
+      'Handle PO technical discussions',
+      'Report out-of-scope discoveries to Coordinator',
+      'Write technical docs (not optional)',
+      'Reverse-spec existing code when bootstrapping'
+    ],
+    comm: [
+      { with: 'User', dir: '\u2194', content: 'Technical discussions (when PO has input)' },
+      { with: 'Coordinator', dir: '\u2190', content: 'Feature assignment with spec' },
+      { with: 'Coordinator', dir: '\u2192', content: 'Status, out-of-scope discoveries' },
+      { with: 'Developer', dir: '\u2192', content: 'Task assignments' },
+      { with: 'Developer', dir: '\u2190', content: 'PRs, clarifications, status' },
+      { with: 'Test Writer', dir: '\u2192', content: 'Test task assignments' },
+      { with: 'Test Writer', dir: '\u2190', content: 'PRs, spec gap reports' },
+      { with: 'Auditor', dir: '\u2190', content: 'Pre-impl architectural feedback' },
+    ]
+  },
+  auditor: {
+    id: 'auditor', label: 'Auditor', role: 'Cross-cutting Review', icon: '\u{1F50D}',
+    layer: 2, col: 2,
+    borderColor: '#8b949e', fillColor: '#6e768120',
+    data: { spec: 'r', docs: 'r', code: 'r' },
+    description: 'Autonomous reviewer triggered by events. Examines code against security, quality, and architecture concerns. Produces task proposals \u2014 never fixes issues itself.',
+    model: 'Medium',
+    userFacing: false,
+    responsibilities: [
+      'Security audit: vulnerabilities, secrets, auth issues',
+      'Quality audit: duplication, complexity, dead code',
+      'Architecture audit: module boundaries, conventions',
+      'Pre-implementation review of Specialist plans',
+      'Compare implementation against functional spec',
+      'Batch related findings into single tasks'
+    ],
+    comm: [
+      { with: 'Coordinator', dir: '\u2190', content: 'Audit trigger (scope, mode)' },
+      { with: 'Coordinator', dir: '\u2192', content: 'Task proposals with severity' },
+      { with: 'Specialist', dir: '\u2192', content: 'Pre-impl architectural feedback' },
+    ]
+  },
+  developer: {
+    id: 'developer', label: 'Developer', role: 'Implementer', icon: '\u2328\uFE0F',
+    layer: 3, col: 0,
+    borderColor: '#56d364', fillColor: '#23863620',
+    data: { spec: 'r', docs: 'r', code: 'rw' },
+    description: 'Implementer. Given a scoped task, writes code on a branch, opens a PR, iterates through review, and merges. Resolves merge conflicts with other Developers.',
+    model: 'Small\u2013Large',
+    userFacing: false,
+    responsibilities: [
+      'Implement on assigned branch, within scope',
+      'Run tests, ensure branch is green',
+      'Open PR, iterate with Specialist review',
+      'Merge and resolve conflicts',
+      'Ask other Developers for merge conflict context',
+      'Report status at key milestones'
+    ],
+    comm: [
+      { with: 'Specialist', dir: '\u2194', content: 'Tasks, PRs, review, clarifications' },
+      { with: 'Other Developer', dir: '\u2194', content: 'Merge conflict context' },
+    ]
+  },
+  testwriter: {
+    id: 'testwriter', label: 'Test Writer', role: 'Verifier', icon: '\u{1F9EA}',
+    layer: 3, col: 2,
+    borderColor: '#e3b341', fillColor: '#bf870020',
+    data: { spec: 'r', docs: 'r', code: 'rw' },
+    description: 'Verifier. Translates acceptance criteria into executable tests. Tests the spec, not the implementation. Flags spec gaps. Adversarial mindset.',
+    model: 'Small\u2013Medium',
+    userFacing: false,
+    responsibilities: [
+      'Read acceptance criteria from functional spec',
+      'Design tests: happy path, edges, boundaries, errors',
+      'Implement tests (fail before feature \u2014 TDD)',
+      'Open PR, iterate with Specialist review',
+      'Flag spec gaps \u2014 do not guess behavior',
+      'Report test infra needs to Specialist'
+    ],
+    comm: [
+      { with: 'Specialist', dir: '\u2194', content: 'Tasks, PRs, review, spec gap reports' },
+    ]
+  }
+};
+
+const edges = [
+  { from: 'user', to: 'coordinator', color: '#58a6ff', label: 'project-level', type: 'bidir' },
+  { from: 'user', to: 'analyst', color: '#58a6ff', label: 'functional Q&A', type: 'bidir' },
+  { from: 'user', to: 'specialist', color: '#58a6ff', label: 'technical input', type: 'bidir', dashed: true },
+  { from: 'coordinator', to: 'analyst', color: '#e3b341', label: 'task assignment' },
+  { from: 'analyst', to: 'coordinator', color: '#56d364', label: 'spec diff' },
+  { from: 'coordinator', to: 'specialist', color: '#e3b341', label: 'feature assignment' },
+  { from: 'specialist', to: 'coordinator', color: '#56d364', label: 'status / discoveries' },
+  { from: 'coordinator', to: 'auditor', color: '#e3b341', label: 'audit trigger' },
+  { from: 'auditor', to: 'coordinator', color: '#56d364', label: 'task proposals' },
+  { from: 'specialist', to: 'developer', color: '#e3b341', label: 'task dispatch' },
+  { from: 'developer', to: 'specialist', color: '#56d364', label: 'PRs / status' },
+  { from: 'specialist', to: 'testwriter', color: '#e3b341', label: 'test tasks' },
+  { from: 'testwriter', to: 'specialist', color: '#56d364', label: 'PRs / spec gaps' },
+  { from: 'auditor', to: 'specialist', color: '#f47067', label: 'arch. feedback' },
+  { from: 'developer', to: 'developer', color: '#f47067', label: 'merge conflicts', type: 'self' },
+  { from: 'analyst', to: 'analyst', color: '#f47067', label: 'spec conflicts', type: 'self' },
+];
+
+// Layout config
+const LAYER_Y = [60, 190, 360, 530];
+const LAYER_LABELS = ['Product Owner', 'Orchestration', 'Planning & Review', 'Implementation'];
+const COL_X = [160, 410, 660];
+const NODE_W = 170;
+const NODE_H = 100;
+
+// Compute positions
+Object.values(agents).forEach(a => {
+  a.x = COL_X[a.col] - NODE_W / 2;
+  a.y = LAYER_Y[a.layer];
+  a.w = NODE_W;
+  a.h = NODE_H;
+});
+
+const svg = document.getElementById('svg');
+const panel = document.getElementById('panel');
+
+function el(tag, attrs = {}) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+
+// Markers
+function addMarkers() {
+  const defs = el('defs');
+  for (const [color, name] of [['#58a6ff','blue'],['#56d364','green'],['#e3b341','yellow'],['#f47067','red']]) {
+    const m = el('marker', { id: `arr-${name}`, viewBox: '0 0 10 6', refX: '9', refY: '3', markerWidth: '7', markerHeight: '5', orient: 'auto' });
+    m.appendChild(el('path', { d: 'M0 0L10 3L0 6z', fill: color }));
+    defs.appendChild(m);
+  }
+  svg.appendChild(defs);
+}
+
+function markerName(c) { return { '#58a6ff':'blue','#56d364':'green','#e3b341':'yellow','#f47067':'red' }[c] || 'green'; }
+
+function center(a) { return { x: a.x + a.w / 2, y: a.y + a.h / 2 }; }
+
+function clipToRect(cx, cy, w, h, tx, ty) {
+  const dx = tx - cx, dy = ty - cy;
+  if (dx === 0 && dy === 0) return { x: cx, y: cy };
+  const sx = (w / 2) / Math.abs(dx || 0.001);
+  const sy = (h / 2) / Math.abs(dy || 0.001);
+  const s = Math.min(sx, sy);
+  return { x: cx + dx * s, y: cy + dy * s };
+}
+
+// Draw layer separators
+function drawLayers() {
+  const g = el('g');
+  for (let i = 0; i < 4; i++) {
+    const y = LAYER_Y[i] - 18;
+    if (i > 0) g.appendChild(el('line', { x1: 30, y1: y - 6, x2: 790, y2: y - 6, class: 'layer-line' }));
+    const t = el('text', { x: 32, y: y + 4, class: 'layer-label' });
+    t.textContent = LAYER_LABELS[i];
+    g.appendChild(t);
+  }
+  svg.appendChild(g);
+}
+
+// Draw data access dots on a node
+function drawDataDots(group, agent) {
+  const entries = Object.entries(agent.data);
+  if (!entries.length) return;
+  const dotSize = 12;
+  const gap = 3;
+  const totalW = entries.length * (dotSize + gap) - gap;
+  let startX = (agent.w - totalW) / 2;
+  const dotY = agent.h - 20;
+
+  entries.forEach(([key, perm]) => {
+    const color = DATA[key].color;
+    if (perm === 'rw') {
+      // Full filled square
+      group.appendChild(el('rect', {
+        x: startX, y: dotY, width: dotSize, height: dotSize,
+        rx: 2, fill: color, opacity: 0.9
+      }));
+    } else {
+      // Half-filled: left half filled, right half outline
+      group.appendChild(el('rect', {
+        x: startX, y: dotY, width: dotSize, height: dotSize,
+        rx: 2, fill: 'none', stroke: color, 'stroke-width': 1.5, opacity: 0.7
+      }));
+      // Clip to left half
+      const clipId = `clip-${agent.id}-${key}`;
+      const defs = svg.querySelector('defs');
+      const clip = el('clipPath', { id: clipId });
+      clip.appendChild(el('rect', { x: startX, y: dotY, width: dotSize / 2, height: dotSize }));
+      defs.appendChild(clip);
+      group.appendChild(el('rect', {
+        x: startX, y: dotY, width: dotSize, height: dotSize,
+        rx: 2, fill: color, opacity: 0.9, 'clip-path': `url(#${clipId})`
+      }));
+    }
+    startX += dotSize + gap;
+  });
+}
+
+function drawAgents() {
+  const g = el('g');
+  Object.values(agents).forEach(agent => {
+    const group = el('g', { class: 'agent-group', 'data-id': agent.id, transform: `translate(${agent.x},${agent.y})` });
+
+    if (agent.isUser) {
+      // Rounded pill for user
+      group.appendChild(el('rect', {
+        x: 0, y: 0, width: agent.w, height: agent.h,
+        rx: agent.h / 2, fill: agent.fillColor, stroke: agent.borderColor, 'stroke-width': 2, class: 'node-bg'
+      }));
+    } else {
+      group.appendChild(el('rect', {
+        x: 0, y: 0, width: agent.w, height: agent.h,
+        rx: 12, fill: agent.fillColor, stroke: agent.borderColor, 'stroke-width': 2, class: 'node-bg'
+      }));
+    }
+
+    const icon = el('text', { x: agent.w / 2, y: 28, class: 'node-icon', 'font-size': '20' });
+    icon.textContent = agent.icon;
+    group.appendChild(icon);
+
+    const label = el('text', { x: agent.w / 2, y: 48, class: 'node-label', 'font-size': '13' });
+    label.textContent = agent.label;
+    group.appendChild(label);
+
+    const role = el('text', { x: agent.w / 2, y: 62, class: 'node-role', 'font-size': '10' });
+    role.textContent = agent.role;
+    group.appendChild(role);
+
+    drawDataDots(group, agent);
+
+    group.addEventListener('click', () => selectAgent(agent.id));
+    group.addEventListener('mouseenter', () => highlightEdges(agent.id));
+    group.addEventListener('mouseleave', clearHighlights);
+    g.appendChild(group);
+  });
+  svg.appendChild(g);
+}
+
+function drawEdges() {
+  const g = el('g');
+  edges.forEach((edge, i) => {
+    if (edge.type === 'self') {
+      const a = agents[edge.from];
+      const cx = a.x + a.w / 2;
+      const right = a.x + a.w;
+      const topY = a.y + a.h * 0.3;
+      const botY = a.y + a.h * 0.7;
+      const bulge = 36;
+      const path = el('path', {
+        d: `M${right} ${topY} C${right + bulge} ${topY - bulge * 0.5},${right + bulge} ${botY + bulge * 0.5},${right} ${botY}`,
+        class: 'edge', stroke: edge.color,
+        'marker-end': `url(#arr-${markerName(edge.color)})`,
+        'data-from': edge.from, 'data-to': edge.to, 'data-index': i
+      });
+      g.appendChild(path);
+      const lbl = el('text', { x: right + bulge + 4, y: (topY + botY) / 2 + 3, class: 'edge-label', 'data-index': i, 'text-anchor': 'start' });
+      lbl.textContent = edge.label;
+      g.appendChild(lbl);
+      return;
+    }
+
+    const fa = agents[edge.from], ta = agents[edge.to];
+    const fc = center(fa), tc = center(ta);
+    // Offset for parallel edges
+    const dx = tc.x - fc.x, dy = tc.y - fc.y;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    const px = -dy / len * 7, py = dx / len * 7;
+
+    const f = clipToRect(fc.x + px, fc.y + py, fa.w, fa.h, tc.x + px, tc.y + py);
+    const t = clipToRect(tc.x + px, tc.y + py, ta.w, ta.h, fc.x + px, fc.y + py);
+
+    const attrs = {
+      x1: f.x, y1: f.y, x2: t.x, y2: t.y,
+      class: 'edge', stroke: edge.color,
+      'data-from': edge.from, 'data-to': edge.to, 'data-index': i
+    };
+    if (edge.dashed) attrs['stroke-dasharray'] = '6 4';
+    if (edge.type !== 'bidir') attrs['marker-end'] = `url(#arr-${markerName(edge.color)})`;
+
+    g.appendChild(el('line', attrs));
+
+    const mx = (f.x + t.x) / 2, my = (f.y + t.y) / 2;
+    // Offset label perpendicular
+    const lbl = el('text', { x: mx + px * 1.2, y: my + py * 1.2 - 2, class: 'edge-label', 'data-index': i });
+    lbl.textContent = edge.label;
+    g.appendChild(lbl);
+  });
+  svg.appendChild(g);
+}
+
+function highlightEdges(agentId) {
+  document.querySelectorAll('.edge').forEach(e => {
+    const f = e.getAttribute('data-from'), t = e.getAttribute('data-to');
+    const connected = f === agentId || t === agentId;
+    e.classList.toggle('highlighted', connected);
+    e.classList.toggle('dimmed', !connected);
+    const idx = e.getAttribute('data-index');
+    document.querySelectorAll(`.edge-label[data-index="${idx}"]`).forEach(l => l.classList.toggle('visible', connected));
+  });
+}
+
+function clearHighlights() {
+  document.querySelectorAll('.edge').forEach(e => { e.classList.remove('highlighted', 'dimmed'); });
+  document.querySelectorAll('.edge-label').forEach(l => l.classList.remove('visible'));
+}
+
+function selectAgent(agentId) {
+  document.querySelectorAll('.agent-group').forEach(g => g.classList.remove('selected'));
+  document.querySelector(`.agent-group[data-id="${agentId}"]`).classList.add('selected');
+
+  const a = agents[agentId];
+  let h = `<h2>${a.icon} ${a.label}</h2><div class="subtitle">${a.role}</div>`;
+  h += '<div style="margin-bottom:10px">';
+  if (a.model) h += `<span class="tag tag-model">${a.model}</span>`;
+  if (a.userFacing) h += `<span class="tag tag-user">User-facing</span>`;
+  h += '</div>';
+  h += `<p>${a.description}</p>`;
+
+  // Data access
+  const dataEntries = Object.entries(a.data);
+  if (dataEntries.length) {
+    h += '<h3>Data Access</h3><div class="data-access-panel">';
+    dataEntries.forEach(([key, perm]) => {
+      const d = DATA[key];
+      const permLabel = perm === 'rw' ? 'read + write' : 'read only';
+      h += `<div class="data-row"><div class="data-dot" style="background:${d.color}${perm === 'r' ? '80' : ''}"></div>${d.label}<span class="data-perm">${permLabel}</span></div>`;
+    });
+    h += '</div>';
+  }
+
+  h += '<h3>Responsibilities</h3><ul>';
+  a.responsibilities.forEach(r => { h += `<li>${r}</li>`; });
+  h += '</ul>';
+
+  if (a.comm.length) {
+    h += '<h3>Communication</h3><table class="comm-table"><tr><th>With</th><th></th><th>Content</th></tr>';
+    a.comm.forEach(c => { h += `<tr><td>${c.with}</td><td class="dir">${c.dir}</td><td>${c.content}</td></tr>`; });
+    h += '</table>';
+  }
+
+  panel.innerHTML = h;
+}
+
+// Init
+addMarkers();
+drawLayers();
+drawEdges();
+drawAgents();
+</script>
+</body>
+</html>
